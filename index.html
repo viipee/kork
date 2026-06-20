@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kaoss Entrancer - Master VJ Engine</title>
+<style>
+  :root {
+    --chassis-dark: #2a2a2c;
+    --chassis-light: #8b8d91;
+    --led-red: #ff0000;
+    --pad-bg: #0a0a0a;
+  }
+  body {
+    background-color: #111;
+    color: #e0e0e0;
+    font-family: 'Arial', sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    margin: 0;
+  }
+  .machine {
+    background: linear-gradient(145deg, var(--chassis-light), var(--chassis-dark));
+    padding: 30px;
+    border-radius: 10px;
+    box-shadow: 0 25px 50px rgba(0,0,0,0.9), inset 0 2px 3px rgba(255,255,255,0.4);
+    width: 700px;
+    border: 2px solid #111;
+  }
+  .branding {
+    font-family: 'Impact', sans-serif;
+    font-size: 1.5rem;
+    color: #fff;
+    letter-spacing: 2px;
+    margin-bottom: 15px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .btn-sys {
+    background: #444;
+    color: #fff;
+    border: 2px solid #111;
+    padding: 8px 15px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-weight: bold;
+    box-shadow: 0 4px #000;
+  }
+  .btn-sys.active {
+    background: #a00;
+    box-shadow: 0 1px #000;
+    transform: translateY(3px);
+    color: #ffaaaa;
+  }
+  .btn-rec {
+    background: #222;
+    color: #888;
+    border: 2px solid #111;
+  }
+  .btn-rec.recording {
+    background: #d00;
+    color: #fff;
+    animation: flash 1s infinite;
+  }
+  @keyframes flash {
+    0% { opacity: 1; }
+    50% { opacity: 0.5; }
+    100% { opacity: 1; }
+  }
+  .control-panel {
+    background: #1e1e1e;
+    padding: 15px;
+    border-radius: 5px;
+    display: flex;
+    justify-content: space-between;
+    border: 1px solid #000;
+    box-shadow: inset 0 5px 10px rgba(0,0,0,0.8);
+    margin-bottom: 20px;
+  }
+  .led-screen {
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 3rem;
+    font-weight: bold;
+    color: var(--led-red);
+    background: #050505;
+    padding: 10px 20px;
+    border: 3px inset #222;
+    border-radius: 5px;
+    text-shadow: 0 0 10px var(--led-red);
+    width: 120px;
+    text-align: center;
+  }
+  .sliders {
+    display: flex;
+    gap: 30px;
+  }
+  .slider-group {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    font-size: 0.7rem;
+    font-weight: bold;
+    text-transform: uppercase;
+    color: #ccc;
+  }
+  input[type=range] {
+    writing-mode: vertical-lr;
+    direction: rtl;
+    -webkit-appearance: slider-vertical;
+    width: 25px;
+    height: 80px;
+    accent-color: #555;
+  }
+  .pad-container {
+    position: relative;
+    width: 100%;
+    height: 500px;
+    background: var(--pad-bg);
+    border: 8px solid #000;
+    border-radius: 8px;
+    box-shadow: inset 0 0 20px #000;
+    cursor: crosshair;
+    overflow: hidden;
+  }
+  canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    /* Forces pixelated upscaling */
+    image-rendering: pixelated; 
+  }
+  .finger-glow {
+    position: absolute;
+    width: 30px;
+    height: 30px;
+    border: 2px solid var(--led-red);
+    background: rgba(255, 0, 0, 0.2);
+    border-radius: 50%;
+    pointer-events: none;
+    box-shadow: 0 0 15px var(--led-red);
+    transform: translate(-50%, -50%);
+    opacity: 0;
+    z-index: 10;
+  }
+  .bottom-controls {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 20px;
+  }
+  .hardware-btn {
+    background: linear-gradient(to bottom, #666, #333);
+    color: #fff;
+    border: 1px solid #111;
+    padding: 10px 25px;
+    border-radius: 4px;
+    font-weight: bold;
+    cursor: pointer;
+    box-shadow: 0 5px #111;
+  }
+  .hardware-btn:active, .hardware-btn.active {
+    background: linear-gradient(to bottom, #444, #222);
+    box-shadow: 0 2px #111;
+    transform: translateY(3px);
+    color: var(--led-red);
+  }
+  video { display: none; }
+</style>
+</head>
+<body>
+
+<div class="machine">
+  <div class="branding">
+    <span>KORG ENTRANCER [WEB]</span>
+    <div>
+      <button class="btn-sys btn-rec" id="btn-record">RECORD</button>
+      <button class="btn-sys" id="btn-power">POWER ON</button>
+    </div>
+  </div>
+
+  <div class="control-panel">
+    <div class="led-screen" id="display">01</div>
+    <div class="sliders">
+      <div class="slider-group">
+        <span>Program</span>
+        <input type="range" id="prog-slider" min="1" max="5" step="1" value="1">
+      </div>
+      <div class="slider-group">
+        <span>FX Depth</span>
+        <input type="range" id="depth-slider" min="0" max="1" step="0.01" value="0.8">
+      </div>
+    </div>
+  </div>
+
+  <div class="pad-container" id="pad">
+    <canvas id="screen" width="700" height="500"></canvas>
+    <div class="finger-glow" id="glow"></div>
+  </div>
+
+  <div class="bottom-controls">
+    <button class="hardware-btn" id="btn-hold">HOLD</button>
+  </div>
+</div>
+
+<video id="vid-source" autoplay playsinline muted></video>
+
+<script>
+  // Elements
+  const canvas = document.getElementById('screen');
+  const ctx = canvas.getContext('2d');
+  const pad = document.getElementById('pad');
+  const glow = document.getElementById('glow');
+  const display = document.getElementById('display');
+  const btnPower = document.getElementById('btn-power');
+  const btnRecord = document.getElementById('btn-record');
+  const btnHold = document.getElementById('btn-hold');
+  const progSlider = document.getElementById('prog-slider');
+  const depthSlider = document.getElementById('depth-slider');
+  const video = document.getElementById('vid-source');
+
+  // Core State
+  let active = false;
+  let touching = false;
+  let hold = false;
+  let px = 0.5, py = 0.5;
+  let program = 1;
+
+  // Offscreen Canvas for Low-Res CPU Saving (320x240)
+  const lowResCanvas = document.createElement('canvas');
+  lowResCanvas.width = 320;
+  lowResCanvas.height = 240;
+  const lowResCtx = lowResCanvas.getContext('2d', { willReadFrequently: true });
+
+  // Web Audio & Recording Variables
+  let audioCtx, mic, filter, delay, feedback, master, audioDest;
+  let mediaRecorder;
+  let recordedChunks = [];
+  let isRecording = false;
+  
+  // MIDI
+  let midiOutput = null;
+
+  // Frame Limiter State
+  let lastRenderTime = 0;
+  const fpsInterval = 1000 / 30; // 30 FPS Cap
+
+  // Setup Static before power on
+  function drawStatic() {
+    if(active) return;
+    const imgData = lowResCtx.createImageData(lowResCanvas.width, lowResCanvas.height);
+    for (let i = 0; i < imgData.data.length; i += 4) {
+      const color = Math.random() * 50;
+      imgData.data[i] = color;
+      imgData.data[i+1] = color;
+      imgData.data[i+2] = color;
+      imgData.data[i+3] = 255;
+    }
+    lowResCtx.putImageData(imgData, 0, 0);
+    ctx.drawImage(lowResCanvas, 0, 0, canvas.width, canvas.height);
+    requestAnimationFrame(drawStatic);
+  }
+  drawStatic();
+
+  btnPower.addEventListener('click', async () => {
+    if (active) return;
+    try {
+      // 1. Audio Setup & Routing
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      filter = audioCtx.createBiquadFilter();
+      delay = audioCtx.createDelay(3.0);
+      feedback = audioCtx.createGain();
+      master = audioCtx.createGain();
+      
+      // Destination for Recording
+      audioDest = audioCtx.createMediaStreamDestination();
+
+      filter.connect(delay);
+      delay.connect(feedback);
+      feedback.connect(delay);
+      delay.connect(master);
+      filter.connect(master); 
+      
+      // Route output to Speakers AND Recorder
+      master.connect(audioCtx.destination);
+      master.connect(audioDest);
+
+      // 2. Camera Request (Capped at 30fps)
+      const stream = await navigator.mediaDevices.getUserMedia({ 
+        video: { frameRate: { ideal: 30, max: 30 } }, 
+        audio: true 
+      });
+      video.srcObject = stream;
+      
+      mic = audioCtx.createMediaStreamSource(stream);
+      mic.connect(filter);
+
+      initMIDI();
+
+      active = true;
+      btnPower.classList.add('active');
+      btnPower.innerText = "ONLINE";
+      requestAnimationFrame(renderFrame);
+    } catch (err) {
+      alert("Camera and Microphone access is required.");
+    }
+  });
+
+  // RECORDING LOGIC
+  btnRecord.addEventListener('click', () => {
+    if (!active) return alert("Turn POWER ON first!");
+    
+    if (!isRecording) {
+      // Combine Canvas Video Stream (30fps) and Audio Stream
+      const canvasStream = canvas.captureStream(30);
+      const combinedStream = new MediaStream([
+        ...canvasStream.getVideoTracks(),
+        ...audioDest.stream.getAudioTracks()
+      ]);
+
+      mediaRecorder = new MediaRecorder(combinedStream, { mimeType: 'video/webm' });
+      
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data.size > 0) recordedChunks.push(e.data);
+      };
+
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(recordedChunks, { type: 'video/webm' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `kaoss_session_${Date.now()}.webm`;
+        a.click();
+        URL.revokeObjectURL(url);
+        recordedChunks = [];
+      };
+
+      mediaRecorder.start();
+      isRecording = true;
+      btnRecord.innerText = "STOP REC";
+      btnRecord.classList.add('recording');
+    } else {
+      mediaRecorder.stop();
+      isRecording = false;
+      btnRecord.innerText = "RECORD";
+      btnRecord.classList.remove('recording');
+    }
+  });
+
+  // UI Listeners
+  btnHold.addEventListener('click', () => {
+    hold = !hold;
+    btnHold.classList.toggle('active', hold);
+  });
+
+  progSlider.addEventListener('input', (e) => {
+    program = parseInt(e.target.value);
+    display.innerText = program < 10 ? '0' + program : program;
+  });
+
+  // Pad Logic & MIDI Out
+  function updateCoords(e) {
+    const rect = pad.getBoundingClientRect();
+    let clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    let clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    
+    let x = Math.max(0, Math.min(clientX - rect.left, rect.width));
+    let y = Math.max(0, Math.min(clientY - rect.top, rect.height));
+
+    glow.style.left = x + 'px';
+    glow.style.top = y + 'px';
+
+    px = x / rect.width;
+    py = 1.0 - (y / rect.height);
+    
+    updateAudioDSP();
+    sendMIDIOut(px, py);
+  }
+
+  pad.addEventListener('mousedown', (e) => { if(!active) return; touching = true; glow.style.opacity = 1; updateCoords(e); });
+  pad.addEventListener('mousemove', (e) => { if(touching) updateCoords(e); });
+  window.addEventListener('mouseup', () => { if(!hold) { touching = false; glow.style.opacity = 0; px=0.5; py=0; updateAudioDSP(); sendMIDIOut(px, py); } });
+
+  // DSP & RENDER LOOP
+  function updateAudioDSP() {
+    if (!audioCtx) return;
+    const depth = parseFloat(depthSlider.value);
+    const t = audioCtx.currentTime;
+
+    feedback.gain.setTargetAtTime(0, t, 0.01);
+    let ax = (touching || hold) ? px : 0.5;
+    let ay = (touching || hold) ? py : 0;
+
+    switch(program) {
+      case 1: 
+        filter.type = "lowpass"; filter.frequency.setTargetAtTime(100 + (ax * 6000), t, 0.05);
+        delay.delayTime.setTargetAtTime(0.05 + (ay * 0.5), t, 0.05); feedback.gain.setTargetAtTime(ay * 0.8 * depth, t, 0.05); break;
+      case 2:
+        filter.type = "highpass"; filter.frequency.setTargetAtTime(50 + (ax * 4000), t, 0.05); filter.Q.setTargetAtTime(ay * 20 * depth, t, 0.05); break;
+      case 3:
+        filter.type = "bandpass"; filter.frequency.setTargetAtTime(200 + (ax * 3000), t, 0.05); filter.Q.setTargetAtTime(10 + (ay * 30 * depth), t, 0.05); break;
+      case 4:
+        filter.type = "allpass"; filter.frequency.setTargetAtTime(1000 + (ax * 2000), t, 0.05);
+        delay.delayTime.setTargetAtTime(0.001 + (ay * 0.02), t, 0.05); feedback.gain.setTargetAtTime(0.9 * depth, t, 0.05); break;
+      case 5:
+        filter.type = "lowpass"; filter.frequency.setTargetAtTime(5000, t, 0.05);
+        delay.delayTime.setTargetAtTime(0.1 + (ax * 0.4), t, 0.05); feedback.gain.setTargetAtTime((0.5 + (ay * 0.45)) * depth, t, 0.05); break;
+    }
+  }
+
+  function renderFrame(timestamp) {
+    requestAnimationFrame(renderFrame);
+    if (!active) return;
+
+    // 30 FPS Throttling
+    const elapsed = timestamp - lastRenderTime;
+    if (elapsed < fpsInterval) return;
+    lastRenderTime = timestamp - (elapsed % fpsInterval);
+    
+    // Process on Low-Res Canvas to save CPU
+    const lw = lowResCanvas.width;
+    const lh = lowResCanvas.height;
+    const depth = parseFloat(depthSlider.value);
+    let ax = (touching || hold) ? px : 0.5;
+    let ay = (touching || hold) ? py : 0;
+
+    lowResCtx.globalAlpha = 1.0;
+    lowResCtx.filter = 'none';
+
+    switch(program) {
+      case 1:
+        lowResCtx.filter = `hue-rotate(${ax * 360 * depth}deg) saturate(${100 + (ay * 400 * depth)}%)`;
+        lowResCtx.drawImage(video, 0, 0, lw, lh); break;
+      case 2:
+        lowResCtx.globalAlpha = 0.1 + ((1 - ay) * 0.9);
+        lowResCtx.drawImage(video, 0, 0, lw, lh);
+        lowResCtx.filter = `contrast(${100 + (ax * 100 * depth)}%)`; break;
+      case 3:
+        let pxSize = Math.max(1, Math.floor(ay * 20 * depth));
+        lowResCtx.imageSmoothingEnabled = false;
+        lowResCtx.drawImage(video, 0, 0, lw / pxSize, lh / pxSize);
+        lowResCtx.filter = `sepia(${ax * 100 * depth}%)`;
+        lowResCtx.drawImage(lowResCanvas, 0, 0, lw / pxSize, lh / pxSize, 0, 0, lw, lh); break;
+      case 4:
+        lowResCtx.drawImage(video, 0, 0, lw, lh);
+        if (ay > 0.1) {
+          lowResCtx.save(); lowResCtx.translate(lw, 0); lowResCtx.scale(-1, 1);
+          lowResCtx.globalAlpha = ay * depth;
+          lowResCtx.drawImage(video, 0, 0, lw/2 + (ax * 100), lh, lw/2 - (ax * 100), 0, lw/2 + (ax*100), lh);
+          lowResCtx.restore();
+        } break;
+      case 5:
+        lowResCtx.fillStyle = '#000'; lowResCtx.fillRect(0, 0, lw, lh);
+        lowResCtx.save(); lowResCtx.translate(lw/2, lh/2);
+        lowResCtx.scale(1 + (ay * 2 * depth), 1 + (ay * 2 * depth));
+        lowResCtx.filter = `invert(${ax * 100 * depth}%)`;
+        lowResCtx.drawImage(video, -lw/2, -lh/2, lw, lh);
+        lowResCtx.restore(); break;
+    }
+
+    // Upscale low-res processing to the main screen
+    ctx.imageSmoothingEnabled = false; // Ensures crunchy hardware look
+    ctx.drawImage(lowResCanvas, 0, 0, canvas.width, canvas.height);
+  }
+
+  // MIDI API
+  function initMIDI() {
+    if (navigator.requestMIDIAccess) {
+      navigator.requestMIDIAccess().then(access => {
+        // Find Output for controlling external gear
+        const outputs = access.outputs.values();
+        for (let out = outputs.next(); out && !out.done; out = outputs.next()) {
+          midiOutput = out.value; break;
+        }
+      }).catch(err => console.log("MIDI Denied", err));
+    }
+  }
+
+  function sendMIDIOut(x, y) {
+    if (!midiOutput) return;
+    const ccX = Math.floor(x * 127);
+    const ccY = Math.floor(y * 127);
+    // Control Change (0xB0), CC#12 and CC#13
+    midiOutput.send([0xB0, 12, ccX]); 
+    midiOutput.send([0xB0, 13, ccY]); 
+  }
+</script>
+</body>
+</html>
